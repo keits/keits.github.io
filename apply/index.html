@@ -483,15 +483,51 @@
     btn.textContent = '送出中…';
   });
 
-  // Google 回應後 iframe 會載入 → 視為已送出
+  // ── 送出後到 Google 回應試算表查證：查到那一筆才算成功 ──
+  // iframe 的 load 在 Google 回 400 時也會觸發，不能拿來當成功依據。
+  var SHEET_ID = '1a8cTF49CrMmXM-BbjyNQ59v3egbG4H5zKTXiVFHnOsc';
+  var cbSeq = 0;
+  function showDone(){
+    form.style.display = 'none';
+    done.style.display = 'block';
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+  function verifySent(name, phone, left){
+    if (left <= 0) {
+      btn.disabled = false;
+      btn.textContent = '送出履歷';
+      err.textContent = '送出沒有成功，資料沒有進到公司系統。請加 LINE 告知，或改用電話聯絡我們，不要再按送出。';
+      err.style.display = 'block';
+      err.scrollIntoView({behavior:'smooth', block:'center'});
+      return;
+    }
+    var cb = '__colaVerify' + (++cbSeq);
+    var esc = function(v){ return String(v || '').replace(/'/g, "\\'"); };
+    var q = "select A where B = '" + esc(name) + "' and E = '" + esc(phone) + "' limit 1";
+    var url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
+              '/gviz/tq?tqx=out:json;responseHandler:' + cb + '&tq=' + encodeURIComponent(q);
+    window[cb] = function(res){
+      try { delete window[cb]; } catch(_) {}
+      var ok = res && res.status === 'ok' && res.table && res.table.rows && res.table.rows.length > 0;
+      if (ok) { showDone(); return; }
+      setTimeout(function(){ verifySent(name, phone, left - 1); }, 1500);
+    };
+    var s = document.createElement('script');
+    s.src = url;
+    s.async = true;
+    s.onerror = function(){
+      s.remove();
+      setTimeout(function(){ verifySent(name, phone, left - 1); }, 1500);
+    };
+    document.head.appendChild(s);
+  }
+
   sink.addEventListener('load', function(){
     if (!sent) return;           // 忽略第一次 about:blank
     sent = false;
     setTimeout(function(){
-      form.style.display = 'none';
-      done.style.display = 'block';
-      window.scrollTo({top:0, behavior:'smooth'});
-    }, 600);
+      verifySent(document.getElementById('name').value.trim(), telEl.value.trim(), 8);
+    }, 500);
   });
 })();
 </script>
